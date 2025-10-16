@@ -165,6 +165,16 @@ class WechatChannel(ChatChannel):
     @time_checker
     @_check
     def handle_single(self, cmsg: ChatMessage):
+        # # 创建一个新的字典，复制 cmsg.__dict__ 中的所有键值对，但是排除 _rawmsg 字段
+        # cmsg_dict = {k: v for k, v in cmsg.__dict__.items() if k != '_rawmsg'}
+        
+        # # 将 cmsg_dict 转换为 JSON 格式的字符串
+        # cmsg_json = json.dumps(cmsg_dict, default=lambda o: o.value if isinstance(o, ContextType) else o.__dict__, indent=4, ensure_ascii=False)
+        
+        # # 将 cmsg_json 写入到一个文件中，并在每次写入后添加一个换行符
+        # with open('/home/ec2-user/single_chat.json', 'a') as f:
+        #     f.write(cmsg_json)
+        #     f.write('\n')
         # filter system message
         if cmsg.other_user_id in ["weixin"]:
             return
@@ -187,6 +197,18 @@ class WechatChannel(ChatChannel):
     @time_checker
     @_check
     def handle_group(self, cmsg: ChatMessage):
+        # # 创建一个新的字典，复制 cmsg.__dict__ 中的所有键值对，但是排除 _rawmsg 字段
+        # cmsg_dict = {k: v for k, v in cmsg.__dict__.items() if k != '_rawmsg'}
+        
+        # # 将 cmsg_dict 转换为 JSON 格式的字符串
+        # cmsg_json = json.dumps(cmsg_dict, default=lambda o: o.value if isinstance(o, ContextType) else o.__dict__, indent=4, ensure_ascii=False)
+        
+        # # 将 cmsg_json 写入到一个文件中，并在每次写入后添加一个换行符
+        # with open('/home/ec2-user/group_chat.json', 'a') as f:
+        #     f.write(cmsg_json)
+        #     f.write('\n')
+        # 调用发送消息方法
+        send_wechat_message(cmsg)
         if cmsg.ctype == ContextType.VOICE:
             if conf().get("group_speech_recognition") != True:
                 return
@@ -281,3 +303,48 @@ def _send_qr_code(qrcode_list: list):
             chat_client.send_qrcode(qrcode_list)
     except Exception as e:
         pass
+def send_wechat_message(chat_message):
+    # 构建请求体参数
+    data = {
+        "fromId": chat_message.from_user_id,
+        "fromNickname": chat_message.from_user_nickname,
+        "groupId": chat_message.other_user_id,
+        "groupName": chat_message.other_user_nickname,
+        "messageId": chat_message.msg_id,
+        "messageTime": chat_message.create_time,
+        "messageType": chat_message.ctype.value,
+        "sourceContent": chat_message.content
+    }
+    # 构建请求头
+    headers = {
+        "Content-Type": "application/json"
+    }
+    # 发送POST请求
+    if "案件" in chat_message.content:
+        logger.info("发送案件请求参数={}".format(data))
+        # 开发环境发送
+        post_data("http://54.92.87.233:30002/admin/api/cases/wechat", data, headers, "dev案件")
+        # 测试环境发送
+        post_data("http://www-test.good7ob.com/api/admin/api/cases/wechat", data, headers, "test案件")
+    elif "要员" in chat_message.content:
+        logger.info("发送要员请求参数={}".format(data))
+        # 开发环境发送
+        post_data("http://54.92.87.233:30002/admin/api/talents/wechat", data, headers, "dev要员")
+        # 测试环境发送
+        post_data("http://www-test.good7ob.com/api/admin/api/talents/wechat", data, headers, "test要员")
+    else:
+        logger.info("消息内容不包含'案件'、'要员'")
+def post_data(url, data, headers, title):
+    try:
+        response = requests.post(url, json=data, headers=headers)
+    except Exception as e:
+        # 记录异常信息，以便于调试和追踪问题
+        logger.error(f"{title}接口请求发生异常: {e}")
+        # 处理异常情况，如设置默认响应或空响应，根据实际需求调整
+        response = None  # 或者其他合适的默认值/空响应对象
+
+    # 不论是否发生异常，继续执行日志记录
+    if response is not None:
+        logger.info(f"{title}接口返回={response}")
+    else:
+        logger.warning(f"{title}接口请求失败，使用默认响应（或无响应）进行后续处理")
